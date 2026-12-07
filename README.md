@@ -4,16 +4,17 @@ Simple PHP + MySQL bookmark manager.
 
 ## Setup
 
-1. Create the database and tables:
-   ```bash
-   mysql -u root -p < schema.sql
-   ```
-2. Copy the credentials template:
+1. Copy the credentials template and fill in real values:
    ```bash
    cp config.local.php.example config.local.php
+   # edit config.local.php with your MySQL host, database name, user, and password
    ```
-3. Edit `config.local.php` and set your database host, name, user, and password.
-4. Serve the directory with a PHP web server (e.g. `php -S localhost:8000` or via Docker/Apache/Nginx).
+2. Run the bootstrap script (creates the database and tables if they do not exist, and seeds sample data when empty):
+   ```bash
+   php bootstrap.php
+   ```
+   Or visit `http://your-host/bootstrap.php` once in a browser.
+3. Serve the directory with a PHP web server (e.g. `php -S localhost:8000` or via Docker/Apache/Nginx).
 
 `config.local.php` is listed in `.gitignore` and should never be committed.
 
