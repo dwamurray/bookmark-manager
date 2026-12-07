@@ -8,3 +8,12 @@ $db      = 'bookmarks';
 $user    = 'your_db_user';
 $pass    = 'your_db_password';
 $charset = 'utf8mb4';
+
+// --- Optional authentication ---
+// Generate a hash with: php -r "echo password_hash('your-password', PASSWORD_DEFAULT), PHP_EOL;"
+// Leave empty to disable login protection.
+$auth_password_hash = '';
+
+// Optional IP allowlist (leave empty to allow all IPs).
+// Examples: ['203.0.113.5', '192.168.1.']  (trailing dot = prefix match)
+$allowed_ips = [];

@@ -1,4 +1,6 @@
 <?php
+require __DIR__ . '/auth.php';
+requireAuth();
 
 require __DIR__ . '/config.php';
 require __DIR__ . '/helpers.php';

@@ -1,4 +1,6 @@
 <?php
+require __DIR__ . '/auth.php';
+requireAuth();
 // Creates a category (no id) or renames one (id given).
 
 require __DIR__ . '/config.php';

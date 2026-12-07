@@ -14,7 +14,13 @@ Simple PHP + MySQL bookmark manager.
    php bootstrap.php
    ```
    Or visit `http://your-host/bootstrap.php` once in a browser.
-3. Serve the directory with a PHP web server (e.g. `php -S localhost:8000` or via Docker/Apache/Nginx).
+4. (Optional) Enable login protection:
+   ```bash
+   php -r "echo password_hash('your-chosen-password', PASSWORD_DEFAULT), PHP_EOL;"
+   ```
+   Paste the hash into `$auth_password_hash` in `config.local.php`.
+   You can also set `$allowed_ips` to restrict by IP address.
+5. Serve the directory with a PHP web server.
 
 `config.local.php` is listed in `.gitignore` and should never be committed.
 

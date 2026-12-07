@@ -1,4 +1,6 @@
 <?php
+require __DIR__ . '/auth.php';
+requireAuth();
 // Deletes a category. If it still has bookmarks, they must be moved to another
 // category first (move_to), which makes this double as a "merge".
 
