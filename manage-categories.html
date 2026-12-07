@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Category manager</title>
+  <link href="css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --brand:      #2563eb;
+      --brand-dark: #1e3a8a;
+    }
+    body { background: #f3f6fb; }
+
+    .app-header {
+      background: var(--brand-dark);
+      color: #fff;
+      padding: 14px 0;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .table-card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      overflow-x: auto;
+    }
+
+    #category-table thead th {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand-dark);
+    }
+  </style>
+</head>
+
+<body>
+
+<header class="app-header">
+  <div class="container-fluid d-flex justify-content-between align-items-center">
+    <h3 class="m-0">Category manager</h3>
+    <div class="d-flex gap-2">
+      <a href="index.html" class="btn btn-outline-light">&larr; Back to bookmarks</a>
+      <button type="button" class="btn btn-success" id="add-btn">+ Add category</button>
+    </div>
+  </div>
+</header>
+
+<div class="container-fluid pb-4">
+
+  <!-- Success messages after add/rename/delete appear here -->
+  <div class="row">
+    <div class="col" id="page-alert"></div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="table-card">
+        <table id="category-table" class="table table-bordered table-striped table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              <th scope="col" class="text-end" style="width: 8rem;">Bookmarks</th>
+              <th scope="col" style="width: 12rem;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="category-rows">
+            <tr><td colspan="3" class="text-center text-muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============ Add / Rename modal (one form, two modes) ============ -->
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-labelledby="categoryModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="category-form" novalidate>
+
+        <!-- Title and colour are set by the script (green = add, blue = rename) -->
+        <div class="modal-header text-white" id="category-modal-header">
+          <h5 class="modal-title" id="categoryModalLabel"></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="category-name" class="form-label">Name</label>
+            <input type="text" class="form-control" id="category-name" maxlength="100">
+            <div class="invalid-feedback" id="category-name-error"></div>
+          </div>
+
+          <div id="category-status" class="alert d-none mb-0" role="alert"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="category-save"></button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Delete modal ============ -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title" id="deleteModalLabel">Delete category?</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+        <p>Category: <strong id="delete-name"></strong></p>
+        <p id="delete-message"></p>
+
+        <!-- Only shown when the category still has bookmarks -->
+        <div class="mb-3 d-none" id="move-wrap">
+          <label for="move-select" class="form-label">Move its bookmarks to</label>
+          <select class="form-select" id="move-select"></select>
+          <div class="invalid-feedback" id="move-error"></div>
+        </div>
+
+        <div id="delete-status" class="alert alert-danger d-none mb-0" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-delete">Delete</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/bootstrap.bundle.min.js"></script>
+
+<script>
+// ---------- Elements ----------
+const tableBody        = document.getElementById('category-rows');
+const pageAlert        = document.getElementById('page-alert');
+const addBtn           = document.getElementById('add-btn');
+
+const modalEl          = document.getElementById('categoryModal');
+const categoryModal    = new bootstrap.Modal(modalEl);
+const modalHeader      = document.getElementById('category-modal-header');
+const modalTitle       = document.getElementById('categoryModalLabel');
+const categoryForm     = document.getElementById('category-form');
+const fieldName        = document.getElementById('category-name');
+const fieldNameErr     = document.getElementById('category-name-error');
+const formStatus       = document.getElementById('category-status');
+const saveBtn          = document.getElementById('category-save');
+
+const deleteModal      = new bootstrap.Modal(document.getElementById('deleteModal'));
+const deleteName       = document.getElementById('delete-name');
+const deleteMessage    = document.getElementById('delete-message');
+const moveWrap         = document.getElementById('move-wrap');
+const moveSelect       = document.getElementById('move-select');
+const moveErr          = document.getElementById('move-error');
+const deleteStatus     = document.getElementById('delete-status');
+const confirmDeleteBtn = document.getElementById('confirm-delete');
+
+// ---------- State ----------
+let categories = [];     // [{id, name, total}, ...] as returned by category_list.php
+let editingId  = null;   // null = adding a new category, otherwise the id being renamed
+let deleting   = null;   // the category object currently shown in the delete modal
+
+// ---------- Helpers ----------
+
+/** POST a JSON payload and return the parsed JSON response. */
+async function postJson(url, payload) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return response.json();
+}
+
+/** Show a dismissible message at the top of the page; it closes itself after 4s. */
+function showPageAlert(kind, message) {
+  // kind: 'success' | 'warning' | 'danger'
+  const alertEl = document.createElement('div');
+  alertEl.className = 'alert alert-' + kind + ' alert-dismissible fade show';
+  alertEl.setAttribute('role', 'alert');
+  alertEl.textContent = message;   // textContent so nothing is interpreted as HTML
+  alertEl.insertAdjacentHTML('beforeend',
+    '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>');
+
+  pageAlert.replaceChildren(alertEl);
+  setTimeout(() => bootstrap.Alert.getOrCreateInstance(alertEl).close(), 4000);
+}
+
+/** Show a message box inside a modal. */
+function showStatus(box, kind, message) {
+  box.classList.remove('d-none', 'alert-success', 'alert-warning', 'alert-danger');
+  box.classList.add('alert-' + kind);
+  box.textContent = message;
+}
+
+function hideStatus(box) {
+  box.classList.add('d-none');
+}
+
+/** Mark a form field as invalid and show its error text. */
+function setInvalid(field, errorEl, message) {
+  field.classList.add('is-invalid');
+  errorEl.textContent = message;
+}
+
+// ---------- Table ----------
+
+async function loadCategories() {
+  try {
+    const response = await fetch('category_list.php');
+    const data     = await response.json();
+    if (data.status !== 'success') throw new Error();
+
+    categories = data.categories;
+    renderTable();
+  } catch (e) {
+    showRowMessage('Could not load categories.');
+  }
+}
+
+/** Replace the table body with a single centred message row. */
+function showRowMessage(text) {
+  const cell = document.createElement('td');
+  cell.colSpan = 3;
+  cell.className = 'text-center text-muted';
+  cell.textContent = text;
+
+  const row = document.createElement('tr');
+  row.appendChild(cell);
+  tableBody.replaceChildren(row);
+}
+
+function renderTable() {
+  if (categories.length === 0) {
+    showRowMessage('No categories yet.');
+    return;
+  }
+
+  tableBody.replaceChildren();
+
+  categories.forEach(c => {
+    const nameCell = document.createElement('td');
+    nameCell.textContent = c.name;   // textContent: names are user-entered
+
+    const countCell = document.createElement('td');
+    countCell.className = 'text-end';
+    countCell.textContent = c.total;
+
+    const actionCell = document.createElement('td');
+    actionCell.className = 'text-nowrap';
+    actionCell.innerHTML =
+      '<button type="button" class="btn btn-sm btn-outline-primary rename-btn">Rename</button> ' +
+      '<button type="button" class="btn btn-sm btn-outline-danger delete-btn">Delete</button>';
+
+    const row = document.createElement('tr');
+    row.dataset.id = c.id;
+    row.append(nameCell, countCell, actionCell);
+    tableBody.appendChild(row);
+  });
+}
+
+// One listener for every row button.
+tableBody.addEventListener('click', (e) => {
+  const row = e.target.closest('tr');
+  if (!row || !row.dataset.id) return;
+
+  const category = categories.find(c => String(c.id) === row.dataset.id);
+  if (!category) return;
+
+  if (e.target.closest('.rename-btn')) openFormModal(category);
+  if (e.target.closest('.delete-btn')) openDeleteModal(category);
+});
+
+// ---------- Add / Rename ----------
+
+function clearFormState() {
+  categoryForm.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+  hideStatus(formStatus);
+}
+
+/** Title, header colour and button label depend on whether we're adding or renaming. */
+function setModalMode() {
+  const isAdd = editingId === null;
+  modalTitle.textContent = isAdd ? 'Add category' : 'Rename category';
+  modalHeader.classList.toggle('bg-success', isAdd);
+  modalHeader.classList.toggle('bg-primary', !isAdd);
+  setSaving(false);
+}
+
+function setSaving(isSaving) {
+  saveBtn.disabled = isSaving;
+  saveBtn.textContent = isSaving
+    ? 'Saving…'
+    : (editingId === null ? 'Add category' : 'Save name');
+}
+
+/** Open the form empty (add) or filled with an existing category (rename). */
+function openFormModal(category = null) {
+  editingId = category ? category.id : null;
+  clearFormState();
+  fieldName.value = category ? category.name : '';
+  setModalMode();
+  categoryModal.show();
+}
+
+addBtn.addEventListener('click', () => openFormModal());
+
+// Put the cursor in the name field (with the old name selected) once the modal has opened.
+modalEl.addEventListener('shown.bs.modal', () => {
+  fieldName.focus();
+  fieldName.select();
+});
+
+categoryForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormState();
+
+  const name = fieldName.value.trim();
+  if (!name) {
+    setInvalid(fieldName, fieldNameErr, 'Please enter a name.');
+    return;
+  }
+
+  setSaving(true);
+
+  const payload = { name: name };
+  if (editingId !== null) payload.id = editingId;
+
+  try {
+    const data = await postJson('category_save.php', payload);
+
+    if (data.status === 'success') {
+      categoryModal.hide();
+      await loadCategories();
+      showPageAlert('success', data.message);
+    } else if (data.status === 'warning') {
+      showStatus(formStatus, 'warning', data.message);   // name already exists
+    } else {
+      showStatus(formStatus, 'danger', data.message || 'Something went wrong.');
+    }
+  } catch (err) {
+    showStatus(formStatus, 'danger', 'Could not reach the server. Please try again.');
+  } finally {
+    setSaving(false);
+  }
+});
+
+// ---------- Delete ----------
+
+function openDeleteModal(category) {
+  deleting = category;
+  hideStatus(deleteStatus);
+  moveSelect.classList.remove('is-invalid');
+  confirmDeleteBtn.disabled = false;
+  deleteName.textContent = category.name;
+
+  const total = Number(category.total);
+
+  if (total === 0) {
+    deleteMessage.textContent = 'This category is empty. It will be permanently deleted.';
+    moveWrap.classList.add('d-none');
+  } else {
+    const noun   = total === 1 ? 'bookmark' : 'bookmarks';
+    const others = categories.filter(c => String(c.id) !== String(category.id));
+
+    if (others.length === 0) {
+      deleteMessage.textContent =
+        'This category has ' + total + ' ' + noun + ', and there is no other category to move them to. ' +
+        'Add another category first.';
+      moveWrap.classList.add('d-none');
+      confirmDeleteBtn.disabled = true;
+    } else {
+      deleteMessage.textContent =
+        'This category has ' + total + ' ' + noun + '. Choose where to move them; ' +
+        'the category is then deleted. (This is also how you merge two categories.)';
+
+      moveSelect.innerHTML = '';
+      moveSelect.add(new Option('Select a category…', ''));
+      others.forEach(c => moveSelect.add(new Option(c.name + ' (' + c.total + ')', c.id)));
+      moveWrap.classList.remove('d-none');
+    }
+  }
+
+  deleteModal.show();
+}
+
+confirmDeleteBtn.addEventListener('click', async () => {
+  const total = Number(deleting.total);
+  moveSelect.classList.remove('is-invalid');
+
+  if (total > 0 && !moveSelect.value) {
+    setInvalid(moveSelect, moveErr, 'Please choose a category to move the bookmarks to.');
+    return;
+  }
+
+  confirmDeleteBtn.disabled    = true;
+  confirmDeleteBtn.textContent = 'Deleting…';
+
+  try {
+    const data = await postJson('category_delete.php', {
+      id: deleting.id,
+      move_to: total > 0 ? Number(moveSelect.value) : null
+    });
+
+    if (data.status === 'success') {
+      deleteModal.hide();
+      await loadCategories();
+      showPageAlert('success', data.message);
+    } else {
+      showStatus(deleteStatus, 'danger', data.message || 'Something went wrong.');
+    }
+  } catch (err) {
+    showStatus(deleteStatus, 'danger', 'Could not reach the server. Please try again.');
+  } finally {
+    confirmDeleteBtn.disabled    = false;
+    confirmDeleteBtn.textContent = 'Delete';
+  }
+});
+
+// ---------- Start ----------
+loadCategories();
+</script>
+
+</body>
+</html>

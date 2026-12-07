@@ -1,0 +1,25 @@
+# Local configuration containing database credentials
+config.local.php
+
+# Backup / old files
+*.old
+index.html.old
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+*.sublime-*
+
+# Logs and temporary files
+*.log
+*.tmp
+*.cache
+
+# Environment files (just in case)
+.env
+.env.*
+!.env.example

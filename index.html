@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bookmark manager</title>
+  <link href="css/bootstrap.min.css" rel="stylesheet">
+  <link href="css/datatables.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --brand:      #2563eb;
+      --brand-dark: #1e3a8a;
+    }
+    body { background: #f3f6fb; }
+
+    .app-header {
+      background: var(--brand-dark);
+      color: #fff;
+      padding: 14px 0;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .table-card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      overflow-x: auto;          /* scroll inside the card on narrow screens */
+    }
+
+    .nav-pills .nav-link.active { background: var(--brand); }
+
+    #bookmark thead th {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand-dark);
+      position: relative;
+      padding-right: 1.6rem;
+    }
+
+    #bookmark thead th.sorting,
+    #bookmark thead th.sorting_asc,
+    #bookmark thead th.sorting_desc {
+      background-image: none !important;
+    }
+    #bookmark thead th.sorting::after,
+    #bookmark thead th.sorting_asc::after,
+    #bookmark thead th.sorting_desc::after {
+      position: absolute;
+      right: 0.45rem;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.95rem;
+      font-weight: 700;
+      opacity: 0.75;
+      content: "⇅";
+      pointer-events: none;
+      text-shadow: 0 0 1px rgba(0,0,0,0.4);
+    }
+
+    #bookmark thead th.sorting_asc::after {
+      content: "▲";
+      opacity: 1;
+    }
+
+    #bookmark thead th.sorting_desc::after {
+      content: "▼";
+      opacity: 1;
+    }
+
+    /* Actions column is not sortable */
+    #bookmark thead th.sorting_disabled::after,
+    #bookmark thead th:last-child::after {
+      content: none;
+    }
+  </style>
+</head>
+
+<body>
+
+<header class="app-header">
+  <div class="container-fluid d-flex justify-content-between align-items-center">
+    <h3 class="m-0">Bookmark manager</h3>
+    <div class="d-flex gap-2">
+      <a href="manage-categories.html" class="btn btn-outline-light">Manage categories</a>
+      <button type="button" class="btn btn-success" id="add-btn">+ Add new URL</button>
+    </div>
+  </div>
+</header>
+
+<div class="container-fluid pb-4">
+
+  <!-- Success messages after add/edit/delete appear here -->
+  <div class="row">
+    <div class="col" id="page-alert"></div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="table-card">
+        <ul class="nav nav-pills mb-3" id="category-filter"></ul>
+        <table id="bookmark" class="table table-bordered table-striped table-hover align-middle">
+          <thead>
+            <tr>
+              <th scope="col">URL</th>
+              <th scope="col">Category</th>
+              <th scope="col">Description</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ============ Add / Edit modal (one form, two modes) ============ -->
+<div class="modal fade" id="bookmarkModal" tabindex="-1" aria-labelledby="bookmarkModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="bookmark-form" novalidate>
+
+        <!-- Title and colour are set by the script (green = add, blue = edit) -->
+        <div class="modal-header text-white" id="bookmark-modal-header">
+          <h5 class="modal-title" id="bookmarkModalLabel"></h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body">
+
+          <div class="mb-3">
+            <label for="bookmark-url" class="form-label">URL</label>
+            <input type="text" class="form-control" id="bookmark-url" placeholder="example.com or https://example.com">
+            <div class="invalid-feedback" id="bookmark-url-error"></div>
+          </div>
+
+          <div class="mb-3">
+            <label for="bookmark-category" class="form-label">Category</label>
+            <select class="form-select" id="bookmark-category"></select>
+            <input type="text" class="form-control mt-2 d-none" id="bookmark-new-category"
+                   maxlength="100" placeholder="Name of the new category">
+            <div class="invalid-feedback" id="bookmark-category-error"></div>
+          </div>
+
+          <div class="mb-3">
+            <label for="bookmark-description" class="form-label">Description</label>
+            <textarea class="form-control" id="bookmark-description" rows="3"
+                      placeholder="Optional notes about this link"></textarea>
+          </div>
+
+          <div id="bookmark-status" class="alert d-none mb-0" role="alert"></div>
+
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="bookmark-save"></button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Delete confirmation modal ============ -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title" id="deleteModalLabel">Delete bookmark?</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+        <p>Are you sure you want to delete this bookmark? This cannot be undone.</p>
+        <p class="text-break fw-semibold mb-0" id="delete-url"></p>
+        <div id="delete-status" class="alert alert-danger d-none mt-3 mb-0" role="alert"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-delete">Delete</button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/bootstrap.bundle.min.js"></script>
+<script src="js/jquery-4.0.0.min.js"></script>
+<script src="js/datatables.min.js"></script>
+
+<script>
+const NEW_VALUE = '__new__';
+
+// ---------- Elements ----------
+const bookmarkTable    = document.getElementById('bookmark');
+const categoryFilter   = document.getElementById('category-filter');
+const pageAlert        = document.getElementById('page-alert');
+const addBtn           = document.getElementById('add-btn');
+
+const modalEl          = document.getElementById('bookmarkModal');
+const bookmarkModal    = new bootstrap.Modal(modalEl);
+const modalHeader      = document.getElementById('bookmark-modal-header');
+const modalTitle       = document.getElementById('bookmarkModalLabel');
+const bookmarkForm     = document.getElementById('bookmark-form');
+const fieldUrl         = document.getElementById('bookmark-url');
+const fieldUrlErr      = document.getElementById('bookmark-url-error');
+const fieldCategory    = document.getElementById('bookmark-category');
+const fieldNewCat      = document.getElementById('bookmark-new-category');
+const fieldCatErr      = document.getElementById('bookmark-category-error');
+const fieldDesc        = document.getElementById('bookmark-description');
+const formStatus       = document.getElementById('bookmark-status');
+const saveBtn          = document.getElementById('bookmark-save');
+
+const deleteModal      = new bootstrap.Modal(document.getElementById('deleteModal'));
+const deleteUrl        = document.getElementById('delete-url');
+const deleteStatus     = document.getElementById('delete-status');
+const confirmDeleteBtn = document.getElementById('confirm-delete');
+
+// ---------- State ----------
+let editingId      = null;   // null = adding a new bookmark, otherwise the id being edited
+let deleteId       = null;   // id of the bookmark currently shown in the delete modal
+let activeCategory = '';     // category currently filtered on ('' = All)
+
+// ---------- Table ----------
+// DataTables is the one place that still needs jQuery.
+const table = $('#bookmark').DataTable({
+  ajax: 'data.php',
+
+  ordering: true,
+  order: [[0, 'asc']],   // default sort: URL, ascending (used until you click a different header)
+
+  // Remember sort order, search text, page and page length between visits.
+  stateSave: true,
+  // The category pills aren't part of DataTables' own state, so save/restore
+  // the active one too; otherwise the table would reopen filtered while the
+  // pills showed "All".
+  stateSaveParams: function (settings, data) { data.activeCategory = activeCategory; },
+  stateLoadParams: function (settings, data) { activeCategory = data.activeCategory || ''; },
+
+  columns: [
+    {
+      data: 'url',
+      render: function (data, type) {
+        if (type !== 'display') return data;   // plain text for sorting/searching
+        const safe = $.fn.dataTable.render.text().display(data);
+        return '<a href="' + safe + '" target="_blank" rel="noopener">' + safe + '</a>';
+      }
+    },
+    {
+      data: 'category',
+      render: function (data, type) {
+        if (type !== 'display') return data;   // plain text for sorting/searching
+        return '<span class="badge bg-info text-dark">' + $.fn.dataTable.render.text().display(data) + '</span>';
+      }
+    },
+    { data: 'description', defaultContent: '', render: $.fn.dataTable.render.text() },
+    {
+      data: null,
+      orderable: false,
+      searchable: false,
+      defaultContent:
+        '<div class="text-nowrap">' +
+          '<button type="button" class="btn btn-sm btn-outline-primary edit-btn">Edit</button> ' +
+          '<button type="button" class="btn btn-sm btn-outline-danger delete-btn">Delete</button>' +
+        '</div>'
+    }
+  ]
+});
+
+// Rebuild the category pills whenever the table redraws. The counts come from
+// ALL rows (rows() ignores the current filter), so they don't shrink when filtering.
+table.on('draw', function () {
+  buildCategoryPills(table.rows().data().toArray());
+});
+
+/** Row data ({id, url, category_id, category, description}) for a button inside a table row. */
+function rowDataFor(button) {
+  return table.row(button.closest('tr')).data();
+}
+
+// One listener for every row button: rows are redrawn by DataTables, so we delegate.
+bookmarkTable.addEventListener('click', (e) => {
+  const editBtn   = e.target.closest('.edit-btn');
+  const deleteBtn = e.target.closest('.delete-btn');
+
+  if (editBtn)   openEditModal(rowDataFor(editBtn));
+  if (deleteBtn) openDeleteModal(rowDataFor(deleteBtn));
+});
+
+// ---------- Category filter ----------
+
+/** Rebuild the "All (n) | PHP (n) | ..." pills from the loaded rows. */
+function buildCategoryPills(rows) {
+  const counts = {};
+  rows.forEach(r => { counts[r.category] = (counts[r.category] || 0) + 1; });
+
+  // If the active category has no bookmarks left, fall back to All.
+  if (activeCategory && !counts[activeCategory]) {
+    activeCategory = '';
+    table.column(1).search('').draw();   // one extra redraw; activeCategory is '' now, so no loop
+  }
+
+  const addPill = (label, value) => {
+    const item = document.createElement('li');
+    item.className = 'nav-item';
+
+    const link = document.createElement('a');
+    link.className = 'nav-link' + (value === activeCategory ? ' active' : '');
+    link.href = '#';
+    link.dataset.category = value;
+    link.textContent = label;   // textContent so category names can't inject HTML
+
+    item.appendChild(link);
+    categoryFilter.appendChild(item);
+  };
+
+  categoryFilter.replaceChildren();
+  addPill('All (' + rows.length + ')', '');
+  Object.keys(counts)
+    .sort((a, b) => a.localeCompare(b))
+    .forEach(name => addPill(name + ' (' + counts[name] + ')', name));
+}
+
+categoryFilter.addEventListener('click', (e) => {
+  const link = e.target.closest('a');
+  if (!link) return;
+  e.preventDefault();
+
+  activeCategory = link.dataset.category;
+  categoryFilter.querySelectorAll('.nav-link').forEach(a => a.classList.toggle('active', a === link));
+
+  // Exact match, so "PHP" doesn't also match a category like "PHP Frameworks".
+  const pattern = activeCategory ? '^' + $.fn.dataTable.util.escapeRegex(activeCategory) + '$' : '';
+  table.column(1).search(pattern, true, false).draw();
+});
+
+// ---------- Helpers ----------
+
+/**
+ * Normalize/validate the URL the user typed.
+ * - If no protocol is given, assume https://
+ * - Reject anything that isn't a well-formed http(s) URL
+ * Returns the cleaned-up URL string, or null if invalid.
+ */
+function normalizeAndValidateUrl(raw) {
+  let value = raw.trim();
+  if (value === '') return null;
+
+  if (!/^https?:\/\//i.test(value)) {
+    value = 'https://' + value;
+  }
+
+  try {
+    const parsed = new URL(value);
+    if (!/^https?:$/.test(parsed.protocol)) return null;
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return null;
+    return parsed.toString();
+  } catch (e) {
+    return null;
+  }
+}
+
+/** POST a JSON payload and return the parsed JSON response. */
+async function postJson(url, payload) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return response.json();
+}
+
+/** Show a dismissible message at the top of the page; it closes itself after 4s. */
+function showPageAlert(kind, message) {
+  // kind: 'success' | 'warning' | 'danger'
+  const alertEl = document.createElement('div');
+  alertEl.className = 'alert alert-' + kind + ' alert-dismissible fade show';
+  alertEl.setAttribute('role', 'alert');
+  alertEl.textContent = message;   // textContent so nothing is interpreted as HTML
+  alertEl.insertAdjacentHTML('beforeend',
+    '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>');
+
+  pageAlert.replaceChildren(alertEl);
+  setTimeout(() => bootstrap.Alert.getOrCreateInstance(alertEl).close(), 4000);
+}
+
+/** Show a message box inside a modal. */
+function showStatus(box, kind, message) {
+  box.classList.remove('d-none', 'alert-success', 'alert-warning', 'alert-danger');
+  box.classList.add('alert-' + kind);
+  box.textContent = message;
+}
+
+function hideStatus(box) {
+  box.classList.add('d-none');
+}
+
+/** Mark a form field as invalid and show its error text. */
+function setInvalid(field, errorEl, message) {
+  field.classList.add('is-invalid');
+  errorEl.textContent = message;
+}
+
+// ---------- Categories ----------
+
+/** Fill the modal's select from the server, optionally selecting one category id. */
+async function loadCategories(selectId = null) {
+  try {
+    const response = await fetch('categories.php');
+    const data     = await response.json();
+    if (data.status !== 'success') throw new Error();
+
+    fieldCategory.innerHTML = '';
+    fieldCategory.add(new Option('Select a category…', ''));
+    data.categories.forEach(c => fieldCategory.add(new Option(c.name, c.id)));
+    fieldCategory.add(new Option('👌 Add new category…', NEW_VALUE));
+
+    if (selectId !== null) fieldCategory.value = String(selectId);
+  } catch (e) {
+    fieldCategory.innerHTML = '';
+    fieldCategory.add(new Option('Could not load categories', ''));
+    fieldCategory.add(new Option('👌 Add new category…', NEW_VALUE));
+  }
+}
+
+fieldCategory.addEventListener('change', () => {
+  const isNew = fieldCategory.value === NEW_VALUE;
+  fieldNewCat.classList.toggle('d-none', !isNew);
+  if (isNew) fieldNewCat.focus();
+});
+
+// ---------- Add / Edit ----------
+
+function clearFormState() {
+  bookmarkForm.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+  hideStatus(formStatus);
+}
+
+/** Title, header colour and button label depend on whether we're adding or editing. */
+function setModalMode() {
+  const isAdd = editingId === null;
+  modalTitle.textContent = isAdd ? 'Add bookmark' : 'Edit bookmark';
+  modalHeader.classList.toggle('bg-success', isAdd);
+  modalHeader.classList.toggle('bg-primary', !isAdd);
+  setSaving(false);
+}
+
+function setSaving(isSaving) {
+  saveBtn.disabled = isSaving;
+  saveBtn.textContent = isSaving
+    ? 'Saving…'
+    : (editingId === null ? 'Add bookmark' : 'Save changes');
+}
+
+async function openAddModal() {
+  editingId = null;
+  clearFormState();
+  bookmarkForm.reset();
+  fieldNewCat.classList.add('d-none');
+  setModalMode();
+
+  await loadCategories();
+  bookmarkModal.show();
+}
+
+async function openEditModal(row) {
+  // These two fields come from data.php; without them the modal can't work.
+  if (row.id === undefined || row.category_id === undefined) {
+    showPageAlert('danger', 'data.php must return "id" and "category_id" for each row.');
+    return;
+  }
+
+  editingId = row.id;
+  clearFormState();
+  fieldNewCat.value = '';
+  fieldNewCat.classList.add('d-none');
+  fieldUrl.value  = row.url;
+  fieldDesc.value = row.description || '';
+  setModalMode();
+
+  await loadCategories(row.category_id);
+  bookmarkModal.show();
+}
+
+addBtn.addEventListener('click', openAddModal);
+
+// Put the cursor in the URL field as soon as the modal has finished opening.
+modalEl.addEventListener('shown.bs.modal', () => fieldUrl.focus());
+
+bookmarkForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormState();
+
+  const cleanUrl = normalizeAndValidateUrl(fieldUrl.value);
+  const isNewCat = fieldCategory.value === NEW_VALUE;
+  const newCat   = fieldNewCat.value.trim();
+  let hasError   = false;
+
+  if (!cleanUrl) {
+    setInvalid(fieldUrl, fieldUrlErr, 'Please enter a valid URL.');
+    hasError = true;
+  }
+  if (isNewCat && !newCat) {
+    setInvalid(fieldNewCat, fieldCatErr, 'Please enter a name for the new category.');
+    hasError = true;
+  } else if (!isNewCat && !fieldCategory.value) {
+    setInvalid(fieldCategory, fieldCatErr, 'Please choose a category.');
+    hasError = true;
+  }
+  if (hasError) return;
+
+  // Reflect the normalized value back so the user sees what will be saved.
+  fieldUrl.value = cleanUrl;
+  setSaving(true);
+
+  const payload = {
+    url: cleanUrl,
+    category_id: isNewCat ? null : Number(fieldCategory.value),
+    new_category: isNewCat ? newCat : '',
+    description: fieldDesc.value.trim()
+  };
+  if (editingId !== null) payload.id = editingId;
+
+  try {
+    const data = await postJson(editingId === null ? 'submit.php' : 'update.php', payload);
+
+    if (data.status === 'success') {
+      bookmarkModal.hide();
+      table.ajax.reload(null, false);   // false = stay on the current page; pills rebuild too
+      showPageAlert('success', data.message);
+    } else if (data.status === 'warning') {
+      showStatus(formStatus, 'warning', data.message);   // duplicate URL
+    } else {
+      showStatus(formStatus, 'danger', data.message || 'Something went wrong.');
+    }
+  } catch (err) {
+    showStatus(formStatus, 'danger', 'Could not reach the server. Please try again.');
+  } finally {
+    setSaving(false);
+  }
+});
+
+// ---------- Delete ----------
+
+function openDeleteModal(row) {
+  if (row.id === undefined) {
+    showPageAlert('danger', 'data.php must return "id" for each row.');
+    return;
+  }
+
+  deleteId = row.id;
+  deleteUrl.textContent = row.url;
+  hideStatus(deleteStatus);
+  deleteModal.show();
+}
+
+confirmDeleteBtn.addEventListener('click', async () => {
+  confirmDeleteBtn.disabled    = true;
+  confirmDeleteBtn.textContent = 'Deleting…';
+
+  try {
+    const data = await postJson('delete.php', { id: deleteId });
+
+    if (data.status === 'success') {
+      deleteModal.hide();
+      table.ajax.reload(null, false);
+      showPageAlert('success', data.message);
+    } else {
+      showStatus(deleteStatus, 'danger', data.message || 'Something went wrong.');
+    }
+  } catch (err) {
+    showStatus(deleteStatus, 'danger', 'Could not reach the server. Please try again.');
+  } finally {
+    confirmDeleteBtn.disabled    = false;
+    confirmDeleteBtn.textContent = 'Delete';
+  }
+});
+</script>
+
+</body>
+</html>
